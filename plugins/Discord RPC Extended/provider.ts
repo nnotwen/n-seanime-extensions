@@ -7,6 +7,11 @@
 // @ts-ignore
 function init() {
 	$shared.define("validate_presence_hook", function () {
+		// Discord rejects text fields longer than 128 characters
+		function truncate(text: string, max = 128) {
+			return text.length <= max ? text : text.slice(0, max - 1).trimEnd() + "…";
+		}
+
 		function validate<T extends $app.AL_MediaType>(
 			type: T,
 			e: T extends "ANIME" ? $app.DiscordPresenceAnimeActivityRequestedEvent : $app.DiscordPresenceMangaActivityRequestedEvent,
@@ -95,6 +100,14 @@ function init() {
 				e.startTimestamp = Date.now();
 			}
 
+			// Discord rejects the whole presence if any text field exceeds 128 chars
+			for (const key of Object.keys(e) as (keyof typeof e)[]) {
+				const val = e[key] as unknown;
+				if (typeof val === "string" && !/url$/i.test(key as string) && !/image$/i.test(key as string)) {
+					(e as any)[key] = truncate(val, 128);
+				}
+			}
+
 			const { next, preventDefault, ...newVal } = e;
 			return { defaultPrevented, newVal };
 		}
@@ -148,6 +161,10 @@ function init() {
 			"/schedule": "",
 		};
 
+		function truncate(text: string, max = 128) {
+			return text.length <= max ? text : text.slice(0, max - 1).trimEnd() + "…";
+		}
+
 		function isGenreIn(genre: string) {
 			const genres = $getUserPreference("hide_genre_in")?.split(", ") ?? [];
 			return genres.map((g) => g.toLowerCase()).some((g) => genre.toLowerCase() === g);
@@ -170,7 +187,7 @@ function init() {
 			try {
 				if (pathname === "/entry") {
 					const anime = await ctx.anime.getAnimeEntry(Number(searchParams.id));
-					e.state = anime.media?.title?.[t_lang] ?? anime.media?.title?.userPreferred ?? "";
+					e.state = truncate(anime.media?.title?.[t_lang] ?? anime.media?.title?.userPreferred ?? "");
 
 					if ($getUserPreference("hide_adult") == "true" && anime.media?.isAdult?.valueOf()) return;
 					if (anime.media?.genres?.some((g) => isGenreIn(g))) return;
@@ -178,7 +195,7 @@ function init() {
 
 				if (pathname === "/manga/entry") {
 					const manga = await ctx.manga.getMangaEntry(Number(searchParams.id));
-					e.state = manga.media?.title?.[t_lang] ?? manga.media?.title?.userPreferred ?? "Manga";
+					e.state = truncate(manga.media?.title?.[t_lang] ?? manga.media?.title?.userPreferred ?? "Manga");
 
 					if ($getUserPreference("hide_adult") == "true" && manga.media?.isAdult?.valueOf()) return;
 					if (manga.media?.genres?.some((g) => isGenreIn(g))) return;
